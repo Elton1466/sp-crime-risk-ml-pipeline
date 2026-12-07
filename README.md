@@ -7,6 +7,7 @@
 [🇺🇸 English](#-english) · [🇧🇷 Português](#-português)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Elton1466/sp-crime-risk-ml-pipeline/ci.yml?style=flat-square&label=CI)](https://github.com/Elton1466/sp-crime-risk-ml-pipeline/actions)
+[![Paper](https://img.shields.io/badge/Research_Paper-PDF-B42318?style=flat-square&logo=adobeacrobatreader&logoColor=white)](docs/article.pdf)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-ML-F7931E?style=flat-square&logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=flat-square&logo=docker&logoColor=white)](#running-with-docker)
@@ -49,7 +50,7 @@ flowchart LR
 
 - **Statistical Validation:** Friedman omnibus test rejects $H_0$ ($p = 1.0396 \times 10^{-13}$). Post-Hoc Wilcoxon-Holm confirms a statistical tie between Gradient Boosting and Decision Tree ($p_{\text{adj}} = 0.2129 > 0.05$).
 - **Unseen Holdout Performance (2026):** **ROC-AUC = `0.7871`** · **Accuracy = `76.85%`**.
-- **Concept Drift Audit:** Detected a **$-43.4\%$** drop in average crime volume post-2025, documented in [docs/documento_de_validacao_metodologica.md](docs/documento_de_validacao_metodologica.md).
+- **Concept Drift Audit:** Detected a **$-43.4\%$** drop in average crime volume post-2025. Full methodology, statistical analysis, and discussion are published in the scientific paper: **[docs/article.pdf](docs/article.pdf)**.
 
 ### Tech Stack
 
@@ -66,8 +67,7 @@ flowchart LR
 sp-crime-risk-ml-pipeline/
 ├── .github/workflows/ci.yml                  # Ruff lint, unittest/pytest coverage & Docker build
 ├── docs/
-│   ├── documento_de_validacao_metodologica.md # Methodological validation report (v2.0)
-│   └── enunciado.md                          # Experimental protocol requirements
+│   └── article.pdf                           # Full scientific paper (methodology, stats & drift analysis)
 ├── data/{raw,interim,processed}/             # Ignored locally; populated by pipeline scripts
 ├── models/{checkpoints,final}/               # Trained model artifacts (.pkl / .joblib)
 ├── modules/
@@ -166,7 +166,7 @@ Licensed under the [MIT License](LICENSE).
 
 - **Validação Estatística:** Teste omnibus de Friedman rejeita $H_0$ ($p = 1{,}0396 \times 10^{-13}$); teste Post-Hoc de Wilcoxon-Holm confirma empate técnico entre Gradient Boosting e Decision Tree ($p_{\text{ajustado}} = 0{,}2129 > 0{,}05$).
 - **Generalização em Dados Não Vistos (2026):** **ROC-AUC = `0,7871`** · **Acurácia = `76,85%`**.
-- **Concept Drift:** Queda de **$-43{,}4\%$** no volume criminal médio no período pós-2025 (detalhado em [docs/documento_de_validacao_metodologica.md](docs/documento_de_validacao_metodologica.md)).
+- **Concept Drift:** Queda de **$-43{,}4\%$** no volume criminal médio no período pós-2025. A metodologia completa, testes estatísticos e discussão dos resultados estão disponíveis no artigo científico: **[docs/article.pdf](docs/article.pdf)**.
 
 ### Como Executar Localmente
 
