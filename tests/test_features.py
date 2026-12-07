@@ -8,7 +8,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from modules.config import EARTH_RADIUS_KM, IFSP_SPO_COORDINATES
+from modules.config import IFSP_SPO_COORDINATES
 from modules.features import (
     apply_risk_threshold_without_leakage,
     build_cartesian_grid,
@@ -109,6 +109,16 @@ class TestFeatures(unittest.TestCase):
         self.assertEqual(df_feat["CRIMES_LAG_1"].iloc[1], 0)
         # Na terceira linha, o lag 1 deve ser o valor da segunda (1)
         self.assertEqual(df_feat["CRIMES_LAG_1"].iloc[2], 1)
+
+    def test_chronological_split_preserves_temporal_order(self):
+        """Garante que o split cronológico mantém todas as datas de treino anteriores às de teste."""
+        dates = pd.date_range("2023-01-01", periods=20, freq="D")
+        df = pd.DataFrame({"DATA": dates, "QTD_CRIMES": range(20)})
+        df_dev, df_test = split_dev_test_chronological(df, split_ratio=0.8)
+
+        self.assertEqual(len(df_dev), 16)
+        self.assertEqual(len(df_test), 4)
+        self.assertLess(df_dev["DATA"].max(), df_test["DATA"].min())
 
 
 if __name__ == "__main__":

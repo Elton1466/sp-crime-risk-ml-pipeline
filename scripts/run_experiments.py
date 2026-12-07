@@ -10,8 +10,6 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-import joblib
-import numpy as np
 import pandas as pd
 
 from modules.config import (
@@ -37,7 +35,6 @@ from modules.modeling.train import (
     run_sanity_check,
     train_final_model,
 )
-from modules.plots import plot_confidence_intervals, plot_confusion_matrix, plot_f1_distributions
 
 
 def main():
@@ -155,7 +152,7 @@ def main():
     ]
     if not pair_match.empty and not pair_match.iloc[0]["Significante_5%"]:
         print(f"  -> Empate técnico estatístico entre {best_model_name} e {second_model_name} (p-ajustado = {pair_match.iloc[0]['p_valor_ajustado_Holm']:.4f} > 0.05).")
-        print(f"  -> A Árvore de Decisão oferece interpretabilidade total das regras para a gestão do campus, enquanto o Random Forest oferece ligeira redução de variância.")
+        print("  -> A Árvore de Decisão oferece interpretabilidade total das regras para a gestão do campus, enquanto o Random Forest oferece ligeira redução de variância.")
 
     # =========================================================================
     # PASSO 6: Estimativa de Erro em Dados Não Vistos (Generalização)
@@ -178,7 +175,7 @@ def main():
     if model_m['ROC_AUC'] is not None:
         print(f"  ROC-AUC:                     {model_m['ROC_AUC']:.4f}")
 
-    print(f"\nComparação com Baseline da Classe Majoritária (Dummy):")
+    print("\nComparação com Baseline da Classe Majoritária (Dummy):")
     print(f"  Acurácia do Baseline Dummy:  {base_m['Acurácia']*100:.2f}%")
     print(f"  F1-Score do Baseline Dummy:  {base_m['F1_Score']:.4f}")
 

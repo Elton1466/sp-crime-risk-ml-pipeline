@@ -3,7 +3,7 @@ Módulo de análise estatística formal (Friedman, Post-Hoc Wilcoxon-Holm, Inter
 e avaliação rigorosa de generalização em dados não vistos.
 """
 
-from typing import Dict, List, Tuple
+from typing import Dict, Tuple
 
 import numpy as np
 import pandas as pd

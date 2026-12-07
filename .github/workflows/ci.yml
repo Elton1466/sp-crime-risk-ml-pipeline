@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  lint-and-test:
+    name: Ruff Lint & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy pandas scipy scikit-learn joblib matplotlib seaborn folium openpyxl requests tenacity colorlog pytest pytest-cov ruff
+
+      - name: Run Ruff linter
+        run: ruff check modules scripts tests
+
+      - name: Run unittest suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Run Pytest with coverage
+        run: MPLBACKEND=Agg pytest --cov=modules --cov-report=term-missing
+
+  docker-build:
+    name: Docker Build Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t sp-crime-risk-ml-pipeline:ci .
