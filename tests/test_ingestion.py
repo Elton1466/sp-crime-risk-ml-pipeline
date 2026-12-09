@@ -15,6 +15,7 @@ from modules.config import (
     CONSOLIDATED_DATASET_NAME,
     DATA_INTERIM_DIR,
     DATA_RAW_DIR,
+    _resolve_base_dir,
     load_dotenv_file,
 )
 from modules.core.dataset_file import DatasetFile
@@ -144,6 +145,11 @@ def test_unify_dataset_reads_multi_sheet_excel_and_validates_rows(tmp_path: Path
 
     with pytest.raises(ValueError, match="No dataframes provided"):
         unify_dataset.concat_and_validate([], expected_rows=0)
+
+
+def test_resolve_base_dir_supports_env_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SP_CRIME_BASE_DIR", str(tmp_path))
+    assert _resolve_base_dir() == tmp_path.resolve()
 
 
 def test_make_dataset_defaults_align_with_config() -> None:

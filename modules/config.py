@@ -52,11 +52,23 @@ def _get_int_env(name: str, default: int, *, min_value: int | None = None) -> in
     return val
 
 
+def _resolve_base_dir() -> Path:
+    """Resolve project/runtime base directory for both repo checkouts and installed wheels."""
+    override = os.getenv("SP_CRIME_BASE_DIR")
+    if override and override.strip():
+        return Path(override).expanduser().resolve()
+
+    package_parent = Path(__file__).resolve().parent.parent
+    if (package_parent / "pyproject.toml").is_file():
+        return package_parent
+    return Path.cwd().resolve()
+
+
 # Load optional .env before reading runtime settings
-load_dotenv_file()
+load_dotenv_file(_resolve_base_dir() / ".env")
 
 # Base directories
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = _resolve_base_dir()
 DATA_DIR = BASE_DIR / "data"
 DATA_RAW_DIR = DATA_DIR / "raw"
 DATA_INTERIM_DIR = DATA_DIR / "interim"
