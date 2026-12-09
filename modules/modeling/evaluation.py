@@ -1,9 +1,9 @@
-"""
-Módulo de análise estatística formal (Friedman, Post-Hoc Wilcoxon-Holm, Intervalos de Confiança)
-e avaliação rigorosa de generalização em dados não vistos.
-"""
+"""Formal statistical comparison (95% CI, Friedman, Wilcoxon-Holm), holdout eval, and concept drift."""
 
-from typing import Dict, Tuple
+from __future__ import annotations
+
+from itertools import combinations
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -11,7 +11,6 @@ from scipy import stats
 from sklearn.dummy import DummyClassifier
 from sklearn.metrics import (
     accuracy_score,
-    classification_report,
     confusion_matrix,
     f1_score,
     precision_score,
@@ -22,208 +21,215 @@ from sklearn.metrics import (
 
 def compute_confidence_intervals(
     df_results: pd.DataFrame,
-    metric: str = "F1_Score",
+    metric: str = "f1_score",
     confidence: float = 0.95,
 ) -> pd.DataFrame:
-    """
-    Passo 5 do Enunciado: Calcula Intervalos de Confiança paramétricos (distribuição t de Student)
-    para cada classificador a partir da amostra de erros das múltiplas partições.
-    """
-    summary = []
+    """Compute Student-t confidence intervals for each evaluated model."""
+    if df_results.empty:
+        raise ValueError("df_results must not be empty.")
+    if not (0.0 < confidence < 1.0):
+        raise ValueError(f"confidence must be between 0 and 1, got {confidence}")
 
-    for model_name, group in df_results.groupby("Modelo"):
-        vals = group[metric].to_numpy(dtype=float)
-        n = len(vals)
-        mean = float(np.mean(vals))
-        std = float(np.std(vals, ddof=1))
-        se = std / np.sqrt(n)
+    summary_rows: list[dict[str, Any]] = []
 
-        # Graus de liberdade = n - 1
-        t_crit = float(stats.t.ppf((1.0 + confidence) / 2.0, df=n - 1))
-        ci_lower = mean - t_crit * se
-        ci_upper = mean + t_crit * se
-        median = float(np.median(vals))
+    for model_name, group in df_results.groupby("model"):
+        scores = group[metric].to_numpy(dtype=float)
+        n = len(scores)
+        mean_val = float(np.mean(scores))
+        median_val = float(np.median(scores))
 
-        summary.append({
-            "Modelo": model_name,
-            "Amostras": n,
-            "Média": mean,
-            "Desvio_Padrão": std,
-            "Erro_Padrão": se,
-            f"IC_{int(confidence*100)}%_Inf": ci_lower,
-            f"IC_{int(confidence*100)}%_Sup": ci_upper,
-            "Mediana": median,
-        })
+        if n < 2:
+            std_val = 0.0
+            ci_low = mean_val
+            ci_high = mean_val
+        else:
+            std_val = float(np.std(scores, ddof=1))
+            se = std_val / np.sqrt(n)
+            t_crit = float(stats.t.ppf((1.0 + confidence) / 2.0, df=n - 1))
+            margin = t_crit * se
+            ci_low = mean_val - margin
+            ci_high = mean_val + margin
 
-    df_ci = pd.DataFrame(summary).sort_values(by="Média", ascending=False).reset_index(drop=True)
-    return df_ci
+        summary_rows.append(
+            {
+                "model": model_name,
+                "n": n,
+                "mean": mean_val,
+                "std": std_val,
+                "ci_low": ci_low,
+                "ci_high": ci_high,
+                "median": median_val,
+            }
+        )
+
+    return (
+        pd.DataFrame(summary_rows)
+        .sort_values(by="mean", ascending=False)
+        .reset_index(drop=True)
+    )
+
+
+def _pivot_paired_scores(df_results: pd.DataFrame, metric: str) -> pd.DataFrame:
+    index_col = "split_id" if "split_id" in df_results.columns else "seed"
+    return df_results.pivot(index=index_col, columns="model", values=metric).dropna()
 
 
 def run_friedman_test(
     df_results: pd.DataFrame,
-    metric: str = "F1_Score",
-) -> Tuple[float, float, bool]:
-    """
-    Passo 5 do Enunciado: Executa o Teste Omnibus de Friedman para amostras pareadas (>2 grupos).
-    Retorna a estatística de teste, o p-valor e o booleano de significância (p < 0.05).
-    """
-    pivot = df_results.pivot(index="Seed", columns="Modelo", values=metric)
-    cols = pivot.columns.tolist()
+    metric: str = "f1_score",
+    alpha: float = 0.05,
+) -> tuple[float, float, bool]:
+    """Run the non-parametric Friedman omnibus test across paired model splits."""
+    pivot = _pivot_paired_scores(df_results, metric)
+    if pivot.shape[1] < 3:
+        raise ValueError(
+            f"Friedman test requires at least 3 models, got {pivot.shape[1]}"
+        )
+    if pivot.shape[0] < 2:
+        raise ValueError(
+            f"Friedman test requires at least 2 paired splits, got {pivot.shape[0]}"
+        )
 
-    arrays = [pivot[col].to_numpy() for col in cols]
-    stat, p_value = stats.friedmanchisquare(*arrays)
+    samples = [pivot[col].to_numpy(dtype=float) for col in pivot.columns]
+    # Guard against all-equal scores across models where Friedman produces NaN
+    if all(np.allclose(samples[0], s) for s in samples[1:]):
+        return 0.0, 1.0, False
 
-    is_significant = bool(p_value < 0.05)
-    return float(stat), float(p_value), is_significant
+    stat, p_val = stats.friedmanchisquare(*samples)
+    if np.isnan(stat) or np.isnan(p_val):
+        return 0.0, 1.0, False
+
+    return float(stat), float(p_val), bool(p_val < alpha)
 
 
 def run_posthoc_wilcoxon(
     df_results: pd.DataFrame,
-    metric: str = "F1_Score",
+    metric: str = "f1_score",
     alpha: float = 0.05,
 ) -> pd.DataFrame:
-    """
-    Passo 5 do Enunciado: Teste Post-Hoc formal de Wilcoxon pareado (Signed-Rank Test)
-    com correção de Holm-Bonferroni para controle de erro de família (FWER).
-    """
-    pivot = df_results.pivot(index="Seed", columns="Modelo", values=metric)
-    models = sorted(pivot.columns.tolist())
+    """Run pairwise Wilcoxon signed-rank tests with Holm-Bonferroni FWER adjustment."""
+    pivot = _pivot_paired_scores(df_results, metric)
+    model_names = list(pivot.columns)
+    pairs = list(combinations(model_names, 2))
+    if not pairs:
+        raise ValueError("At least 2 models are required for pairwise Wilcoxon testing.")
 
-    comparisons = []
-    for i in range(len(models)):
-        for j in range(i + 1, len(models)):
-            m1, m2 = models[i], models[j]
-            s1 = pivot[m1].to_numpy()
-            s2 = pivot[m2].to_numpy()
-            diff = s1 - s2
+    raw_results: list[dict[str, Any]] = []
+    for m1, m2 in pairs:
+        s1 = pivot[m1].to_numpy(dtype=float)
+        s2 = pivot[m2].to_numpy(dtype=float)
+        diff = s1 - s2
 
-            # Teste de postos sinalizados de Wilcoxon
-            stat, p_val = stats.wilcoxon(s1, s2)
+        if np.allclose(diff, 0.0):
+            stat_val = 0.0
+            p_val = 1.0
+        else:
+            stat_res, p_res = stats.wilcoxon(s1, s2, zero_method="wilcox")
+            stat_val = float(stat_res)
+            p_val = float(p_res)
 
-            wins_m1 = int(np.sum(diff > 0))
-            wins_m2 = int(np.sum(diff < 0))
-            ties = int(np.sum(diff == 0))
+        raw_results.append(
+            {
+                "comparison": f"{m1} vs {m2}",
+                "model_a": m1,
+                "model_b": m2,
+                "mean_diff": float(np.mean(diff)),
+                "wins_a": int(np.sum(s1 > s2)),
+                "wins_b": int(np.sum(s2 > s1)),
+                "statistic": stat_val,
+                "p_value_raw": p_val,
+            }
+        )
 
-            comparisons.append({
-                "Comparação": f"{m1} vs {m2}",
-                "Modelo_A": m1,
-                "Modelo_B": m2,
-                "Diferença_Média (A - B)": float(np.mean(diff)),
-                "Vitórias_A": wins_m1,
-                "Vitórias_B": wins_m2,
-                "Empates": ties,
-                "Estatística_W": float(stat),
-                "p_valor_bruto": float(p_val),
-            })
+    df_posthoc = pd.DataFrame(raw_results).sort_values("p_value_raw").reset_index(drop=True)
 
-    df_comp = pd.DataFrame(comparisons)
+    # Holm-Bonferroni step-down adjusted p-values (enforcing monotonicity)
+    k = len(df_posthoc)
+    adjusted_p: list[float] = []
+    prev_adj = 0.0
+    for idx, p_raw in enumerate(df_posthoc["p_value_raw"]):
+        adj_p = min(1.0, max(prev_adj, float(p_raw) * (k - idx)))
+        adjusted_p.append(adj_p)
+        prev_adj = adj_p
 
-    # Ordenação crescente por p-valor bruto para aplicação do método de Holm-Bonferroni
-    df_comp = df_comp.sort_values(by="p_valor_bruto").reset_index(drop=True)
-    m = len(df_comp)
-
-    adjusted_p_values = []
-    significant_flags = []
-
-    for rank, p in enumerate(df_comp["p_valor_bruto"], start=1):
-        # Fator de Holm: (m - rank + 1)
-        factor = m - rank + 1
-        adj_p = min(1.0, p * factor)
-        adjusted_p_values.append(adj_p)
-        significant_flags.append(adj_p < alpha)
-
-    # Garantir monotonicidade dos p-valores ajustados
-    for k in range(1, m):
-        if adjusted_p_values[k] < adjusted_p_values[k - 1]:
-            adjusted_p_values[k] = adjusted_p_values[k - 1]
-
-    df_comp["p_valor_ajustado_Holm"] = adjusted_p_values
-    df_comp["Significante_5%"] = [p < alpha for p in adjusted_p_values]
-
-    return df_comp
+    df_posthoc["p_value_holm"] = adjusted_p
+    df_posthoc["significant"] = [p < alpha for p in adjusted_p]
+    return df_posthoc
 
 
 def evaluate_unseen_data(
-    model: object,
-    X_train: pd.DataFrame,
-    y_train: pd.Series,
+    model: Any,
+    X_dev: pd.DataFrame,
+    y_dev: pd.Series,
     X_test: pd.DataFrame,
     y_test: pd.Series,
-) -> Dict[str, object]:
-    """
-    Passo 6 do Enunciado: Avaliação rigorosa da capacidade de generalização em dados não vistos.
-    Compara o modelo treinado em X_dev com um baseline ingênuo da classe majoritária (DummyClassifier).
-    """
-    # Treinamento do modelo supervisionado no conjunto de desenvolvimento completo
-    model.fit(X_train, y_train)
-    y_pred = model.predict(X_test)
+) -> dict[str, Any]:
+    """Fit ``model`` on the full development split and evaluate on the unseen holdout vs. Dummy."""
+    model.fit(X_dev, y_dev)
+    preds = model.predict(X_test)
 
-    # Treinamento do baseline da classe mais frequente
-    dummy = DummyClassifier(strategy="most_frequent")
-    dummy.fit(X_train, y_train)
-    y_pred_dummy = dummy.predict(X_test)
-
-    # Cálculo das métricas
-    report = classification_report(y_test, y_pred, output_dict=True, zero_division=0)
-    cm = confusion_matrix(y_test, y_pred)
-
-    dummy_acc = float(accuracy_score(y_test, y_pred_dummy))
-    dummy_f1 = float(f1_score(y_test, y_pred_dummy, zero_division=0))
-
-    model_acc = float(accuracy_score(y_test, y_pred))
-    model_f1 = float(f1_score(y_test, y_pred, zero_division=0))
-    model_prec = float(precision_score(y_test, y_pred, zero_division=0))
-    model_rec = float(recall_score(y_test, y_pred, zero_division=0))
-
-    roc_auc = None
-    if hasattr(model, "predict_proba"):
+    roc_auc: float | None = None
+    if hasattr(model, "predict_proba") and y_test.nunique() >= 2:
         probs = model.predict_proba(X_test)[:, 1]
         roc_auc = float(roc_auc_score(y_test, probs))
 
+    model_metrics = {
+        "accuracy": float(accuracy_score(y_test, preds)),
+        "f1_score": float(f1_score(y_test, preds, zero_division=0)),
+        "precision_high_risk": float(precision_score(y_test, preds, zero_division=0)),
+        "recall_high_risk": float(recall_score(y_test, preds, zero_division=0)),
+        "roc_auc": roc_auc,
+    }
+
+    dummy = DummyClassifier(strategy="most_frequent")
+    dummy.fit(X_dev, y_dev)
+    dummy_preds = dummy.predict(X_test)
+
+    baseline_metrics = {
+        "accuracy": float(accuracy_score(y_test, dummy_preds)),
+        "f1_score": float(f1_score(y_test, dummy_preds, zero_division=0)),
+        "precision_high_risk": float(precision_score(y_test, dummy_preds, zero_division=0)),
+        "recall_high_risk": float(recall_score(y_test, dummy_preds, zero_division=0)),
+    }
+
+    cm = confusion_matrix(y_test, preds, labels=[0, 1])
+
     return {
-        "classification_report": report,
+        "model_metrics": model_metrics,
+        "baseline_metrics": baseline_metrics,
         "confusion_matrix": cm,
-        "model_metrics": {
-            "Acurácia": model_acc,
-            "F1_Score": model_f1,
-            "Precisão_Classe_1": model_prec,
-            "Recall_Classe_1": model_rec,
-            "ROC_AUC": roc_auc,
-        },
-        "baseline_metrics": {
-            "Acurácia": dummy_acc,
-            "F1_Score": dummy_f1,
-        },
+        "predictions": preds,
     }
 
 
 def analyze_concept_drift(
     df_dev: pd.DataFrame,
     df_test: pd.DataFrame,
-    target_col: str = "RISCO_ALTO",
-    count_col: str = "QTD_CRIMES",
-) -> Dict[str, float]:
-    """
-    Auditoria de Deslocamento de Conceito (Concept Drift) e Deslocamento de Covariáveis (Covariate Shift).
-    Quantifica a discrepância entre a distribuição dos dados de treino e teste.
-    """
+) -> dict[str, Any]:
+    """Quantify temporal volume and class-prevalence shift between dev and unseen holdout."""
     dev_total = len(df_dev)
     test_total = len(df_test)
 
-    dev_crimes_mean = float(df_dev[count_col].mean())
-    test_crimes_mean = float(df_test[count_col].mean())
+    dev_high = int(df_dev["RISCO_ALTO"].sum()) if dev_total else 0
+    test_high = int(df_test["RISCO_ALTO"].sum()) if test_total else 0
 
-    dev_high_risk_pct = float((df_dev[target_col].sum() / dev_total) * 100.0)
-    test_high_risk_pct = float((df_test[target_col].sum() / test_total) * 100.0)
+    dev_high_pct = (dev_high / dev_total) * 100.0 if dev_total else 0.0
+    test_high_pct = (test_high / test_total) * 100.0 if test_total else 0.0
 
-    drift_relative_pct = float(((test_crimes_mean - dev_crimes_mean) / dev_crimes_mean) * 100.0)
+    dev_crimes_mean = float(df_dev["QTD_CRIMES"].mean()) if dev_total else 0.0
+    test_crimes_mean = float(df_test["QTD_CRIMES"].mean()) if test_total else 0.0
+    if dev_crimes_mean > 0.0:
+        crime_volume_drift_pct = ((test_crimes_mean - dev_crimes_mean) / dev_crimes_mean) * 100.0
+    else:
+        crime_volume_drift_pct = 0.0
 
     return {
-        "dev_instances": dev_total,
-        "test_instances": test_total,
-        "dev_crimes_mean_per_window": dev_crimes_mean,
-        "test_crimes_mean_per_window": test_crimes_mean,
-        "dev_high_risk_prevalence_pct": dev_high_risk_pct,
-        "test_high_risk_prevalence_pct": test_high_risk_pct,
-        "crime_volume_drift_pct": drift_relative_pct,
+        "dev_windows": dev_total,
+        "test_windows": test_total,
+        "dev_high_risk_prevalence_pct": round(dev_high_pct, 2),
+        "test_high_risk_prevalence_pct": round(test_high_pct, 2),
+        "prevalence_shift_pp": round(test_high_pct - dev_high_pct, 2),
+        "dev_crimes_mean_per_window": round(dev_crimes_mean, 2),
+        "test_crimes_mean_per_window": round(test_crimes_mean, 2),
+        "crime_volume_drift_pct": round(crime_volume_drift_pct, 2),
     }
