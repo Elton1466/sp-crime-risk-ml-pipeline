@@ -2,14 +2,15 @@ name: CI
 
 on:
   push:
-    branches: ["main"]
+    branches: [main]
   pull_request:
-    branches: ["main"]
+    branches: [main]
 
 jobs:
-  lint-and-test:
-    name: Ruff Lint & Unit Tests
+  quality-and-tests:
+    name: Lint, Typecheck & Test Suite
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,26 +21,37 @@ jobs:
           python-version: "3.12"
           cache: "pip"
 
-      - name: Install dependencies
+      - name: Install package and dev dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install numpy pandas scipy scikit-learn joblib matplotlib seaborn folium openpyxl requests tenacity colorlog pytest pytest-cov ruff
+          pip install -e ".[dev]"
 
       - name: Run Ruff linter
         run: ruff check modules scripts tests
 
-      - name: Run unittest suite
-        run: python -m unittest discover -s tests -v
+      - name: Run Mypy static type checker
+        run: mypy modules
 
-      - name: Run Pytest with coverage
-        run: MPLBACKEND=Agg pytest --cov=modules --cov-report=term-missing
+      - name: Run Pytest with coverage gate (>= 80%)
+        run: pytest --cov=modules --cov-report=term-missing --cov-fail-under=80
 
-  docker-build:
-    name: Docker Build Verification
+      - name: Smoke-test offline synthetic CLI workflow
+        run: |
+          sp-crime-risk train --synthetic --synthetic-days 120 --iterations 4
+          sp-crime-risk predict --date 2026-05-12 --period TARDE --lag-1 4 --lag-4 3 --rolling-7d 3.2 --json
+
+  docker:
+    name: Docker Build & Non-Root Verification
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Build Docker image
         run: docker build -t sp-crime-risk-ml-pipeline:ci .
+
+      - name: Run synthetic container smoke test as non-root user
+        run: |
+          docker run --rm --entrypoint id sp-crime-risk-ml-pipeline:ci | grep -q "uid=10001"
+          docker run --rm sp-crime-risk-ml-pipeline:ci train --synthetic --synthetic-days 120 --iterations 4
