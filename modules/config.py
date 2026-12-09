@@ -1,11 +1,61 @@
-"""
-Configurações globais e hiperparâmetros do projeto SPOINCD.
-"""
+"""Global configuration, paths, environment loading, and model hyperparameters."""
+
+from __future__ import annotations
 
 import os
 from pathlib import Path
 
-# Diretórios base
+
+def load_dotenv_file(env_path: Path | None = None, *, override: bool = False) -> dict[str, str]:
+    """Load key=value pairs from a .env file into os.environ without external dependencies.
+
+    Existing process environment variables take precedence unless ``override=True``.
+    """
+    target = env_path if env_path is not None else Path(__file__).resolve().parent.parent / ".env"
+    loaded: dict[str, str] = {}
+    if not target.is_file():
+        return loaded
+
+    for raw_line in target.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if not key:
+            continue
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+        loaded[key] = value
+        if override or key not in os.environ:
+            os.environ[key] = value
+
+    return loaded
+
+
+def _get_float_env(name: str, default: float, *, min_value: float | None = None, max_value: float | None = None) -> float:
+    raw = os.getenv(name)
+    val = default if raw is None or not raw.strip() else float(raw)
+    if min_value is not None and val < min_value:
+        raise ValueError(f"{name} must be >= {min_value}, got {val}")
+    if max_value is not None and val > max_value:
+        raise ValueError(f"{name} must be <= {max_value}, got {val}")
+    return val
+
+
+def _get_int_env(name: str, default: int, *, min_value: int | None = None) -> int:
+    raw = os.getenv(name)
+    val = default if raw is None or not raw.strip() else int(raw)
+    if min_value is not None and val < min_value:
+        raise ValueError(f"{name} must be >= {min_value}, got {val}")
+    return val
+
+
+# Load optional .env before reading runtime settings
+load_dotenv_file()
+
+# Base directories
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 DATA_RAW_DIR = DATA_DIR / "raw"
@@ -16,31 +66,36 @@ MODELS_DIR = BASE_DIR / "models"
 MODELS_CHECKPOINTS_DIR = MODELS_DIR / "checkpoints"
 MODELS_FINAL_DIR = MODELS_DIR / "final"
 
-# Nomes de arquivos
+# Canonical artifact filenames (shared across ingestion, preprocessing, modeling, and inference)
 CONSOLIDATED_DATASET_NAME = "SPDadosCriminais_Unificado.csv"
 PROCESSED_DATASET_NAME = "dados_processados.csv"
 FINAL_MODEL_NAME = "modelo_risco_ifsp_final.joblib"
+MODEL_METADATA_NAME = "model_metadata.json"
 LOG_EXPERIMENTS_NAME = "log_experimentos.csv"
 
-# Coordenadas geodésicas do campus IFSP - São Paulo (Rua Pedro Vicente, 625)
-IFSP_SPO_COORDINATES = (-23.5237759, -46.624897)
+# Geodesic coordinates of IFSP - Campus Sao Paulo (Rua Pedro Vicente, 625)
+IFSP_SPO_COORDINATES: tuple[float, float] = (-23.5237759, -46.624897)
 
-# Raio de análise em quilômetros
-ANALYSIS_RADIUS_KM = float(os.getenv("ANALYSIS_RADIUS_KM", "2.0"))
+# Analysis radius in kilometers
+ANALYSIS_RADIUS_KM = _get_float_env("ANALYSIS_RADIUS_KM", 2.0, min_value=0.1, max_value=100.0)
 
-# Raio médio da Terra em km (WGS-84 / IUGG)
+# Mean Earth radius in km (WGS-84 / IUGG)
 EARTH_RADIUS_KM = 6371.0088
 
-# Parâmetros temporais
+# Temporal parameters (SSP-SP official Portuguese period block identifiers)
 INITIAL_YEAR = 2022
-PERIOD_BLOCKS = ["MADRUGADA", "MANHÃ", "TARDE", "NOITE"]
+PERIOD_BLOCKS: tuple[str, ...] = ("MADRUGADA", "MANHÃ", "TARDE", "NOITE")
 
-# Parâmetros de particionamento e reprodutibilidade
-DEV_TEST_SPLIT_RATIO = float(os.getenv("DEV_TEST_SPLIT_RATIO", "0.85"))
-N_EXPERIMENT_ITERATIONS = int(os.getenv("N_EXPERIMENT_ITERATIONS", "30"))
-BASE_RANDOM_SEED = int(os.getenv("BASE_RANDOM_SEED", "42"))
+# Partitioning, cross-validation, and reproducibility parameters
+DEV_TEST_SPLIT_RATIO = _get_float_env("DEV_TEST_SPLIT_RATIO", 0.85, min_value=0.5, max_value=0.95)
+N_EXPERIMENT_ITERATIONS = _get_int_env("N_EXPERIMENT_ITERATIONS", 30, min_value=2)
+BASE_RANDOM_SEED = _get_int_env("BASE_RANDOM_SEED", 42, min_value=0)
+CV_STRATEGY = os.getenv("CV_STRATEGY", "timeseries").strip().lower()
+if CV_STRATEGY not in {"timeseries", "montecarlo"}:
+    raise ValueError(f"CV_STRATEGY must be 'timeseries' or 'montecarlo', got {CV_STRATEGY!r}")
+TS_N_SPLITS = _get_int_env("TS_N_SPLITS", 5, min_value=2)
 
-# Hiperparâmetros base dos classificadores supervisionados
+# Baseline supervised classifier hyperparameters
 LOGISTIC_REGRESSION_MAX_ITER = 500
 DECISION_TREE_MAX_DEPTH = 6
 RANDOM_FOREST_N_ESTIMATORS = 100
