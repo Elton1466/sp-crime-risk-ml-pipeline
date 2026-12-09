@@ -1,19 +1,30 @@
-PYTHON = python3
+.PHONY: install lint typecheck test preprocess experiments synthetic docker-build docker-run
 
-.PHONY: install test lint experiments clean
+PYTHON ?= python3
 
 install:
-	$(PYTHON) -m pip install -r requirements.txt
-
-test:
-	$(PYTHON) -m unittest discover -s tests -v
+	$(PYTHON) -m pip install -e ".[dev]"
 
 lint:
 	ruff check modules scripts tests
 
-experiments:
-	$(PYTHON) scripts/run_experiments.py
+typecheck:
+	mypy modules
 
-clean:
-	find . -type d -name "__pycache__" -exec rm -rf {} +
-	rm -rf .pytest_cache .ruff_cache htmlcov .coverage
+test:
+	pytest --cov=modules --cov-report=term-missing --cov-fail-under=80
+
+preprocess:
+	sp-crime-risk preprocess
+
+experiments:
+	sp-crime-risk train
+
+synthetic:
+	sp-crime-risk train --synthetic --iterations 5
+
+docker-build:
+	docker build -t sp-crime-risk-ml-pipeline .
+
+docker-run:
+	docker run --rm sp-crime-risk-ml-pipeline

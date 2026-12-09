@@ -1,21 +1,14 @@
-# Core Data Science & Machine Learning
-numpy>=1.26.0
-pandas>=2.2.0
-scipy>=1.13.0
-scikit-learn>=1.5.0
-joblib>=1.4.0
-
-# Visualization & Geospatial Mapping
-matplotlib>=3.9.0
-seaborn>=0.13.2
-folium>=0.17.0
-
-# Data Ingestion & Utilities
-openpyxl>=3.1.5
-requests>=2.32.0
-tenacity>=9.0.0
-colorlog>=6.8.0
-
-# Interactive Notebooks
-ipykernel>=6.29.0
-jupyter>=1.1.0
+# Core runtime dependencies (aligned with pyproject.toml)
+# For notebook tools (folium, jupyter), install with: pip install -e ".[notebooks]"
+# For lint/type/test tools, install with: pip install -e ".[dev]"
+pandas>=2.2.0,<4.0
+numpy>=1.26.0,<3.0
+scipy>=1.13.0,<2.0
+scikit-learn>=1.5.0,<2.0
+joblib>=1.4.0,<2.0
+matplotlib>=3.9.0,<4.0
+seaborn>=0.13.0,<1.0
+requests>=2.32.0,<3.0
+openpyxl>=3.1.5,<4.0
+tenacity>=9.0.0,<10.0
+colorlog>=6.8.0,<7.0

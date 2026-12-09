@@ -197,3 +197,4 @@ cython_debug/
 *.pkl
 *.joblib
 *.csv
+models/final/model_metadata.json
