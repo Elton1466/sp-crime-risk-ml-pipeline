@@ -189,6 +189,4 @@ Desenvolvido originalmente como projeto final de **Introdução à Ciência de D
 
 *Repositório acadêmico original:* [felipeteixeiradelima/spoincd-projeto-final](https://github.com/felipeteixeiradelima/spoincd-projeto-final). O histórico completo de commits foi preservado.
 
-**Mantenedor da Evolução de Engenharia (`v2.0.0`) — Elton Lima Araujo:** Responsável pela refatoração e endurecimento pós-disciplina: correção da verificação TLS (`CWE-295`), escrita atômica, alinhamento de contratos entre ingestão e pré-processamento, validação temporal bloqueada (`TimeSeriesSplit`, `gap=4`), split cronológico estável, manifesto `model_metadata.json` com verificação SHA-256, CLI instalável `sp-crime-risk` com modo `--synthetic`, expansão da suíte de testes (`>= 80%` de cobertura no CI), Ruff + Mypy, container Docker non-root e documentação bilíngue.
-
 Licenciado sob a [Licença MIT](LICENSE). · [LinkedIn](https://www.linkedin.com/in/elton-lima-araujo/) · [Email](mailto:eltonlimaaraujo@outlook.com) · [Portfólio](https://portfolio-elton-araujo.vercel.app/)

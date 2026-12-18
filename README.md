@@ -259,6 +259,4 @@ Originally developed as the final project for **Introduction to Data Science** (
 
 *Upstream academic repository:* [felipeteixeiradelima/spoincd-projeto-final](https://github.com/felipeteixeiradelima/spoincd-projeto-final). Full commit history is preserved.
 
-**Portfolio Engineering Maintainer (`v2.0.0`) — Elton Lima Araujo:** Led the post-course engineering hardening and packaging refactor, including TLS certificate verification remediation (`CWE-295`), atomic file persistence, ingestion-to-preprocessing path unification, blocked `TimeSeriesSplit` (`gap=4`) temporal validation, stable intra-day splitting, `model_metadata.json` with SHA-256 verification, installable `sp-crime-risk` CLI with `--synthetic` offline mode, expanded pytest suite with `>= 80%` coverage gate, Ruff + Mypy static checks, non-root Docker hardening, and bilingual documentation.
-
 Licensed under the [MIT License](LICENSE). · [LinkedIn](https://www.linkedin.com/in/elton-lima-araujo/) · [Email](mailto:eltonlimaaraujo@outlook.com) · [Portfolio](https://portfolio-elton-araujo.vercel.app/)
